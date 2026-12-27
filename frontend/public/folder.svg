@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210" height="154" viewBox="0 0 210 154" fill="none">
+  <defs>
+    <g id="print">
+      <rect x="1" y="1" width="106" height="82" rx="5" fill="#fffffc" stroke="#1b2161" stroke-opacity=".14" stroke-width="1.5"/>
+      <clipPath id="crop"><rect x="8" y="8" width="92" height="67" rx="1.7"/></clipPath>
+      <g clip-path="url(#crop)">
+        <path fill="#ccd6ff" d="M8 8h92v67H8z"/>
+        <circle cx="74" cy="27.5" r="10" fill="#ff864b"/>
+        <path d="M0 49 18 42 39 38 62 45 77 40 95 39 105 27V80H0" fill="#7e8ef9"/>
+        <path d="M0 24 20 29 38 43 50 46 62 54 89 53 105 62V80H0" fill="#4355ee"/>
+        <path d="M0 72 28 62 49 59 65 51 84 47 104 31V80H0" fill="#232e91"/>
+      </g>
+    </g>
+  </defs>
+  <path d="M29 56a7 7 0 0 1 7-7h42l13 11h81a7 7 0 0 1 7 7v62H29Z" fill="#2337bf"/>
+  <use href="#print" transform="translate(30 34) rotate(-15)"/>
+  <use href="#print" transform="translate(72 15) rotate(10)"/>
+  <path d="M25 71a6 6 0 0 1 6-7h50q3 0 6 3l8 9h86a6 6 0 0 1 6 7l-6 48q-.8 8-9 8H40q-8 0-9-8Z" fill="#4558f2"/>
+  <path d="M25 71a6 6 0 0 1 6-7h50q3 0 6 3l8 9h86a6 6 0 0 1 6 7" stroke="#889bff" stroke-width="2.5"/>
+  <path d="M96 105v-7q0-2 2-2h10m-5 18v-10q0-2 2-2h9q2 0 2 2v10q0 2-2 2h-9q-2 0-2-2Z" stroke="#e1e7ff" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

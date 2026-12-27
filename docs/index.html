@@ -1,408 +1,234 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Duplicate Image Finder</title>
-  <meta name="description" content="A local, browser-based tool for finding and consolidating duplicate photos and videos. Works on macOS, Linux, and Windows. No cloud. No database. Everything runs on localhost.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Duplicate Finder 2.0 — Find exact copies</title>
+  <meta name="description" content="Find exact duplicate photos and videos, compare every copy, and choose what to keep. A self-contained Mac app with a local-only, cross-platform source version.">
+  <link rel="canonical" href="https://cozats.github.io/duplicate-finder/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Duplicate Finder 2.0">
+  <meta property="og:description" content="Find exact copies of your photos and videos. Review every duplicate before moving anything.">
+  <meta property="og:image" content="https://cozats.github.io/duplicate-finder/screenshots/review-light.png">
+  <meta name="theme-color" content="#f5f6f8">
   <style>
-    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
-
     :root {
-      --bg: #0a0a0a;
-      --surface: #131313;
-      --surface-2: #1a1a1a;
-      --border: #222;
-      --text: #e0e0e0;
-      --text-secondary: #888;
-      --text-muted: #555;
-      --accent: #a3d5c9;
-      --accent-dim: rgba(163, 213, 201, 0.1);
-      --mono: 'JetBrains Mono', monospace;
-      --sans: 'DM Sans', system-ui, sans-serif;
-    }
-
-    body {
-      font-family: var(--sans);
-      background: var(--bg);
-      color: var(--text);
+      color-scheme: light;
+      --canvas: #f5f6f8;
+      --surface: #fff;
+      --ink: #191b22;
+      --body: #505568;
+      --muted: #656a7b;
+      --line: #dce0e8;
+      --brand: #394be5;
+      --brand-hover: #283acb;
+      --radius: 16px;
+      --shadow: 0 2px 6px #191b2210, 0 20px 70px #171d3520;
+      font: 400 100%/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       -webkit-font-smoothing: antialiased;
-      line-height: 1.6;
     }
-
-    .container {
-      max-width: 720px;
-      margin: 0 auto;
-      padding: 0 24px;
+    *, *::before, *::after { box-sizing: border-box; }
+    body, h1, h2, h3, p, figure, ul, ol { margin: 0; }
+    body { background: var(--canvas); color: var(--ink); }
+    img, svg { display: block; max-width: 100%; }
+    a { color: inherit; }
+    a:focus-visible { outline: 3px solid var(--brand); outline-offset: 4px; border-radius: 3px; }
+    .skip { position: absolute; transform: translateY(-200%); top: 8px; left: 8px; z-index: 3; background: var(--surface); padding: 10px 14px; }
+    .skip:focus { transform: none; }
+    .wrap { max-width: 1280px; margin-inline: auto; padding-inline: clamp(20px, 5vw, 72px); }
+    header { background: #fff; border-bottom: 1px solid var(--line); }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-block: 15px; }
+    .brand { display: inline-flex; gap: 8px; align-items: center; font-size: 1rem; text-decoration: none; font-weight: 650; white-space: nowrap; }
+    .brand-mark { width: 28px; height: 28px; flex: none; }
+    .topnav { display: flex; gap: clamp(18px, 3vw, 32px); align-items: center; font-size: .88rem; font-weight: 550; color: var(--body); }
+    .topnav a { text-decoration: none; padding-block: 6px; white-space: nowrap; }
+    .topnav a:hover { color: var(--brand); }
+    .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .66fr); align-items: end; gap: 24px clamp(36px, 6vw, 96px); padding-top: clamp(42px, 8vw, 94px); padding-bottom: 40px; }
+    h1 { font-size: clamp(2.35rem, 5vw, 4.5rem); line-height: 1.03; font-weight: 650; text-wrap: balance; }
+    h2 { font-size: clamp(2rem, 3vw, 2.9rem); line-height: 1.12; font-weight: 640; text-wrap: balance; }
+    h3 { font-weight: 650; font-size: 1.14rem; line-height: 1.3; }
+    .hero-summary { color: var(--body); font-size: clamp(1rem, 1.3vw, 1.16rem); line-height: 1.6; margin-bottom: 22px; max-width: 42ch; }
+    .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; font-size: .93rem; padding: 11px 16px; min-height: 46px; border-radius: 9px; text-decoration: none; white-space: nowrap; font-weight: 600; }
+    .btn svg { width: 17px; height: 17px; }
+    .primary { background: var(--brand); color: #fff; }
+    .primary:hover { background: var(--brand-hover); }
+    .secondary { background: transparent; border: 1px solid #ccd1dd; color: var(--ink); }
+    .secondary:hover { background: var(--surface); }
+    .install-note { font-size: .77rem; color: var(--muted); line-height: 1.55; margin-top: 12px; }
+    .install-note a { text-underline-offset: 3px; }
+    .product-shot { border: 1px solid #d5d9e3; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
+    .product-shot img { width: 100%; height: auto; }
+    .caption { margin-top: 12px; color: var(--muted); font-size: .8rem; }
+    .section { margin-block: clamp(48px, 8vw, 100px); }
+    .section-header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .66fr); gap: 18px 48px; align-items: end; padding-bottom: 24px; border-bottom: 1px solid var(--line); }
+    .section-header p { color: var(--body); font-size: 1rem; max-width: 48ch; }
+    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin-top: 28px; padding-left: 0; list-style: none; }
+    .step { padding-right: 28px; }
+    .step + .step { border-left: 1px solid var(--line); padding-inline: 28px; }
+    .step:last-child { padding-right: 0; }
+    .step-no { display: block; font-size: .77rem; font-weight: 650; color: var(--brand); margin-bottom: 10px; }
+    .step p { color: var(--body); font-size: .94rem; line-height: 1.65; margin-top: 8px; }
+    .comparison { background: #e9ebf1; padding-block: clamp(40px, 6vw, 74px); }
+    .comparison-top { display: grid; gap: 14px 40px; grid-template-columns: minmax(0, 1fr) minmax(0, .66fr); align-items: end; margin-bottom: 30px; }
+    .comparison-top p { color: var(--body); max-width: 46ch; }
+    .modes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+    .modes figure { min-width: 0; }
+    .modes .product-shot { border-radius: 12px; }
+    .modes figcaption { margin-top: 12px; color: var(--body); font-size: .9rem; font-weight: 550; }
+    .safety { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: clamp(26px, 6vw, 90px); }
+    .safety .lead { color: var(--body); margin-top: 16px; max-width: 40ch; }
+    .features { list-style: none; padding: 0; display: grid; gap: 0; border-top: 1px solid var(--line); }
+    .features li { display: grid; grid-template-columns: minmax(0, .68fr) minmax(0, 1fr); gap: 18px; border-bottom: 1px solid var(--line); padding: 18px 0; }
+    .features p { color: var(--body); font-size: .9rem; }
+    .features h3 { font-size: 1rem; }
+    .download { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(24px, 4vw, 48px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); gap: 32px; align-items: start; box-shadow: 0 2px 8px #191b2208; }
+    .download p { color: var(--body); font-size: .93rem; margin-top: 12px; }
+    .download .actions { margin-top: 20px; }
+    .download .install-note { color: var(--muted); font-size: .77rem; }
+    .dev { min-width: 0; border-left: 1px solid var(--line); padding-left: 32px; }
+    pre { margin: 14px 0; font: .78rem/1.8 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--ink); background: var(--canvas); border: 1px solid var(--line); padding: 14px; border-radius: 8px; overflow-x: auto; }
+    .download a.text-link { font-size: .86rem; font-weight: 650; color: var(--brand); text-underline-offset: 3px; }
+    footer { border-top: 1px solid var(--line); padding-block: 24px; color: var(--muted); font-size: .8rem; }
+    .footer-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; }
+    footer a { text-underline-offset: 3px; }
+    @media (max-width: 780px) {
+      .hero, .section-header, .comparison-top, .safety, .download { grid-template-columns: minmax(0, 1fr); }
+      .hero { padding-bottom: 28px; }
+      .hero h1 { max-width: 17ch; }
+      .hero-summary { max-width: 52ch; }
+      .dev { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); padding-top: 24px; }
+      .steps { gap: 22px; grid-template-columns: 1fr; }
+      .step, .step + .step { border-left: 0; padding-inline: 0; }
+      .step + .step { border-top: 1px solid var(--line); padding-top: 22px; }
     }
-
-    /* Hero */
-    .hero {
-      padding: 120px 0 80px;
-      text-align: center;
-    }
-
-    .hero h1 {
-      font-size: 2.8rem;
-      font-weight: 700;
-      letter-spacing: -0.04em;
-      line-height: 1.15;
-      margin-bottom: 20px;
-    }
-
-    .hero h1 .accent {
-      color: var(--accent);
-    }
-
-    .hero .subtitle {
-      font-size: 1.1rem;
-      color: var(--text-secondary);
-      max-width: 480px;
-      margin: 0 auto 40px;
-      line-height: 1.7;
-    }
-
-    .hero-actions {
-      display: flex;
-      gap: 12px;
-      justify-content: center;
-      flex-wrap: wrap;
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 12px 28px;
-      border-radius: 6px;
-      font-family: var(--sans);
-      font-size: 0.9rem;
-      font-weight: 500;
-      text-decoration: none;
-      transition: all 0.15s;
-      cursor: pointer;
-      border: none;
-    }
-
-    .btn-primary {
-      background: var(--text);
-      color: var(--bg);
-    }
-    .btn-primary:hover { opacity: 0.85; }
-
-    .btn-secondary {
-      background: transparent;
-      color: var(--text-secondary);
-      border: 1px solid var(--border);
-    }
-    .btn-secondary:hover { border-color: var(--text-muted); color: var(--text); }
-
-    /* Badges */
-    .badges {
-      display: flex;
-      gap: 10px;
-      justify-content: center;
-      margin-top: 32px;
-      flex-wrap: wrap;
-    }
-
-    .badge {
-      font-family: var(--mono);
-      font-size: 0.72rem;
-      color: var(--text-muted);
-      padding: 5px 12px;
-      border: 1px solid var(--border);
-      border-radius: 20px;
-    }
-
-    /* Quickstart */
-    .quickstart {
-      padding: 60px 0;
-    }
-
-    .code-block {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 24px 28px;
-      text-align: center;
-    }
-
-    .code-block code {
-      font-family: var(--mono);
-      font-size: 1rem;
-      color: var(--accent);
-    }
-
-    .code-block .comment {
-      color: var(--text-muted);
-    }
-
-    /* Features */
-    .features {
-      padding: 40px 0 80px;
-    }
-
-    .features-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-    }
-
-    .feature-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 24px;
-    }
-
-    .feature-card h3 {
-      font-size: 0.9rem;
-      font-weight: 600;
-      margin-bottom: 8px;
-    }
-
-    .feature-card p {
-      font-size: 0.82rem;
-      color: var(--text-secondary);
-      line-height: 1.6;
-    }
-
-    /* How it works */
-    .how-it-works {
-      padding: 40px 0 80px;
-    }
-
-    .section-title {
-      font-size: 1.4rem;
-      font-weight: 600;
-      letter-spacing: -0.03em;
-      margin-bottom: 32px;
-      text-align: center;
-    }
-
-    .steps {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-
-    .step {
-      display: flex;
-      gap: 16px;
-      align-items: baseline;
-      padding: 16px 20px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-    }
-
-    .step-num {
-      font-family: var(--mono);
-      font-size: 0.75rem;
-      color: var(--accent);
-      flex-shrink: 0;
-      width: 24px;
-    }
-
-    .step p {
-      font-size: 0.85rem;
-      color: var(--text-secondary);
-    }
-
-    /* Formats */
-    .formats {
-      padding: 40px 0 80px;
-    }
-
-    .format-row {
-      display: flex;
-      gap: 24px;
-      justify-content: center;
-      flex-wrap: wrap;
-    }
-
-    .format-group {
-      text-align: center;
-    }
-
-    .format-group h4 {
-      font-size: 0.75rem;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      margin-bottom: 10px;
-    }
-
-    .format-tags {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-      justify-content: center;
-    }
-
-    .format-tag {
-      font-family: var(--mono);
-      font-size: 0.72rem;
-      color: var(--text-secondary);
-      background: var(--surface);
-      border: 1px solid var(--border);
-      padding: 4px 10px;
-      border-radius: 4px;
-    }
-
-    /* Footer */
-    .footer {
-      padding: 40px 0;
-      border-top: 1px solid var(--border);
-      text-align: center;
-    }
-
-    .footer p {
-      font-size: 0.78rem;
-      color: var(--text-muted);
-    }
-
-    .footer a {
-      color: var(--text-secondary);
-      text-decoration: none;
-    }
-    .footer a:hover { color: var(--text); }
-
-    /* Responsive */
-    @media (max-width: 600px) {
-      .hero { padding: 80px 0 60px; }
-      .hero h1 { font-size: 2rem; }
-      .features-grid { grid-template-columns: 1fr; }
+    @media (max-width: 510px) {
+      .topnav { gap: 0; }
+      .topnav .how-link { display: none; }
+      .modes { grid-template-columns: 1fr; gap: 24px; }
+      .features li { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+      .btn { width: 100%; }
+      .hero .actions, .download .actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+      .product-shot { border-radius: 9px; }
     }
   </style>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="topbar wrap">
+      <a class="brand" href="./" aria-label="Duplicate Finder homepage"><svg class="brand-mark" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
+  <path fill="#879aff" d="M4.6 7.8 19 3.2a3.5 3.5 0 0 1 4.4 2.3l5.8 18.1a3.5 3.5 0 0 1-2.3 4.4l-14.4 4.6a3.5 3.5 0 0 1-4.4-2.3L2.3 12.2a3.5 3.5 0 0 1 2.3-4.4Z"/>
+  <rect x="11.5" y="6" width="22" height="27" rx="3.5" fill="#4354ed"/>
+  <circle cx="18" cy="13" r="2.45" fill="white"/>
+  <path d="M14.75 26.75 21 20.25l3.55 3.75 5.7-6.75v11.2H14.75z" fill="white"/>
+</svg>
+<span>Duplicate Finder</span></a>
+      <nav class="topnav" aria-label="Main navigation">
+        <a class="how-link" href="#how">How it works</a>
+        <a href="https://github.com/cozats/duplicate-finder">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
 
-  <div class="container">
-
-    <section class="hero">
-      <h1>Duplicate Image<br><span class="accent">Finder</span></h1>
-      <p class="subtitle">
-        Find and consolidate duplicate photos and videos on any platform.
-        Local-only. Nothing leaves your machine.
-      </p>
-      <div class="hero-actions">
-        <a href="https://github.com/cozats/duplicate-finder" class="btn btn-primary">
-          View on GitHub
-        </a>
-        <a href="https://github.com/cozats/duplicate-finder#quick-start" class="btn btn-secondary">
-          Quick Start
-        </a>
-      </div>
-      <div class="badges">
-        <span class="badge">Python + FastAPI</span>
-        <span class="badge">React + Vite</span>
-        <span class="badge">SHA-256</span>
-        <span class="badge">macOS / Linux / Windows</span>
-      </div>
-    </section>
-
-    <section class="quickstart">
-      <div class="code-block">
-        <code>
-          <span class="comment">git clone https://github.com/cozats/duplicate-finder.git && cd duplicate-finder</span><br><br>
-          ./start.sh
-        </code>
-      </div>
-    </section>
-
-    <section class="features">
-      <h2 class="section-title">Features</h2>
-      <div class="features-grid">
-        <div class="feature-card">
-          <h3>Full-Resolution Preview</h3>
-          <p>Click any thumbnail to view at full size. Use arrow keys to compare files side by side within a group.</p>
+  <main id="main">
+    <div class="wrap">
+      <section class="hero" aria-labelledby="hero-title">
+        <div>
+          <h1 id="hero-title">Find exact copies.<br>Choose what to keep.</h1>
         </div>
-        <div class="feature-card">
-          <h3>Safe by Default</h3>
-          <p>Files are moved to a trash folder, never deleted. Original timestamps are preserved. Nothing is permanent.</p>
-        </div>
-        <div class="feature-card">
-          <h3>Memory Efficient</h3>
-          <p>Files are hashed in 8MB chunks. Even multi-gigabyte video files never get fully loaded into memory.</p>
-        </div>
-        <div class="feature-card">
-          <h3>Non-Blocking Scans</h3>
-          <p>Scans run in a background thread with real-time progress. Cancel anytime without side effects.</p>
-        </div>
-        <div class="feature-card">
-          <h3>Smart Defaults</h3>
-          <p>The oldest file in each group is auto-selected as the keeper. One-click auto-resolve for all groups.</p>
-        </div>
-        <div class="feature-card">
-          <h3>100% Local</h3>
-          <p>No cloud. No database. No tracking. Everything runs on localhost. Your files never leave your machine.</p>
-        </div>
-      </div>
-    </section>
-
-    <section class="how-it-works">
-      <h2 class="section-title">How It Works</h2>
-      <div class="steps">
-        <div class="step">
-          <span class="step-num">01</span>
-          <p>Enter one or more folder paths to scan</p>
-        </div>
-        <div class="step">
-          <span class="step-num">02</span>
-          <p>Every image and video is hashed with SHA-256</p>
-        </div>
-        <div class="step">
-          <span class="step-num">03</span>
-          <p>Files with identical hashes are grouped as duplicates</p>
-        </div>
-        <div class="step">
-          <span class="step-num">04</span>
-          <p>Pick a keeper for each group, or skip groups you want to leave alone</p>
-        </div>
-        <div class="step">
-          <span class="step-num">05</span>
-          <p>Consolidate moves duplicates to <code style="font-family: var(--mono); color: var(--accent);">_duplicates_trash/</code> for review</p>
-        </div>
-      </div>
-    </section>
-
-    <section class="formats">
-      <h2 class="section-title">Supported Formats</h2>
-      <div class="format-row">
-        <div class="format-group">
-          <h4>Images</h4>
-          <div class="format-tags">
-            <span class="format-tag">.jpg</span>
-            <span class="format-tag">.jpeg</span>
-            <span class="format-tag">.png</span>
-            <span class="format-tag">.gif</span>
-            <span class="format-tag">.heic</span>
-            <span class="format-tag">.webp</span>
+        <div>
+          <p class="hero-summary">Compare photos and videos across folders, even when their names differ. Review every duplicate before moving anything. Everything stays on your computer.</p>
+          <div class="actions">
+            <a class="btn primary" href="https://github.com/cozats/duplicate-finder/releases/download/v2.0.0/Duplicate-Finder-2.0.0-arm64.dmg">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg>
+              Download for Mac
+            </a>
+            <a class="btn secondary" href="#other-platforms">Other platforms</a>
           </div>
+          <p class="install-note">v2.0.0 · Free · Apple silicon · macOS 13+ · <a href="https://github.com/cozats/duplicate-finder#install-on-a-mac">Install notes</a><br>Ad hoc signed; not Apple-notarized.</p>
         </div>
-        <div class="format-group">
-          <h4>Videos</h4>
-          <div class="format-tags">
-            <span class="format-tag">.mp4</span>
-            <span class="format-tag">.mov</span>
-            <span class="format-tag">.avi</span>
-            <span class="format-tag">.mkv</span>
-            <span class="format-tag">.m4v</span>
-          </div>
+      </section>
+      <figure>
+        <div class="product-shot">
+          <img src="screenshots/review-light.png" width="1440" height="900" alt="Duplicate Finder review screen in light mode, showing duplicate groups, a photo preview, file locations, modification dates and a consolidation button.">
+        </div>
+        <figcaption class="caption">Actual Duplicate Finder 2.0 interface, with demonstration files.</figcaption>
+      </figure>
+
+      <section class="section" id="how">
+        <div class="section-header">
+          <h2>From folders to<br>one copy per group.</h2>
+          <p>Three steps, with control over every file. The oldest modification date is selected by default; change the keeper or skip the group entirely.</p>
+        </div>
+        <ol class="steps">
+          <li class="step"><span class="step-no">01 / Scan</span><h3>Choose your folders</h3><p>Drop folders into the Mac app or enter their paths. File contents are compared with SHA-256, including subfolders. Different filenames can still be an exact match.</p></li>
+          <li class="step"><span class="step-no">02 / Review</span><h3>Compare every copy</h3><p>Inspect full-resolution images, play supported videos and check modification dates and folder locations. Use keyboard shortcuts to move through groups.</p></li>
+          <li class="step"><span class="step-no">03 / Consolidate</span><h3>Confirm what moves</h3><p>Review the proposed moves, then confirm. Extra copies go to a <code>_duplicates_trash</code> folder inside each scan root, with a report of old and new paths.</p></li>
+        </ol>
+      </section>
+    </div>
+
+    <section class="comparison" aria-labelledby="appearance-heading">
+      <div class="wrap">
+        <div class="comparison-top">
+          <h2 id="appearance-heading">A workspace for<br>your own library.</h2>
+          <p>Version 2 brings a redesigned review experience, with light, dark and system appearance, clearer keeper selection, and a compact layout.</p>
+        </div>
+        <div class="modes">
+          <figure>
+            <div class="product-shot"><img src="screenshots/setup-light.png" width="1440" height="900" loading="lazy" alt="Light mode setup screen, with a large folder drop zone and Choose folders button."></div>
+            <figcaption>Folder selection · Light appearance</figcaption>
+          </figure>
+          <figure>
+            <div class="product-shot"><img src="screenshots/video-dark.png" width="1440" height="900" loading="lazy" alt="Dark mode duplicate review displaying a video preview and file copies."></div>
+            <figcaption>Video review · Dark appearance</figcaption>
+          </figure>
         </div>
       </div>
     </section>
 
-    <footer class="footer">
-      <p>MIT License &middot; <a href="https://github.com/cozats/duplicate-finder">GitHub</a></p>
-    </footer>
+    <div class="wrap">
+      <section class="section safety" aria-labelledby="local-heading">
+        <div>
+          <h2 id="local-heading">Your files stay<br>with you.</h2>
+          <p class="lead">No accounts, no cloud service, no telemetry. Scanning and consolidation take place on your machine, and Duplicate Finder never permanently deletes your files.</p>
+        </div>
+        <ul class="features">
+          <li><h3>Exact matching</h3><p>SHA-256 reads files in chunks. Edits and recompressed copies usually do not match.</p></li>
+          <li><h3>Checks before moves</h3><p>File identities and contents are checked again before moving. Changed or unsupported copies are left in place.</p></li>
+          <li><h3>Photo and video formats</h3><p>JPG, JPEG, PNG, GIF, HEIC, WebP; MP4, MOV, M4V, AVI, MKV. Preview and playback depend on available codecs.</p></li>
+          <li><h3>Transparent results</h3><p>Potential savings reflects the size of extra copies. Moving files within the same volume does not immediately free disk space.</p></li>
+        </ul>
+      </section>
 
-  </div>
+      <section class="section download" aria-labelledby="download-heading">
+        <div>
+          <h2 id="download-heading">Get Duplicate Finder</h2>
+          <p>A self-contained Mac app. Drag it into Applications and start scanning, without installing Python, Node.js or other tools.</p>
+          <div class="actions">
+            <a class="btn primary" href="https://github.com/cozats/duplicate-finder/releases/download/v2.0.0/Duplicate-Finder-2.0.0-arm64.dmg">Download for Mac</a>
+            <a class="btn secondary" href="https://github.com/cozats/duplicate-finder/releases">All releases</a>
+          </div>
+          <p class="install-note">Apple silicon only, macOS 13+. This build is ad hoc signed, not Developer ID signed or notarized. Gatekeeper may block it; <a href="https://github.com/cozats/duplicate-finder#install-on-a-mac">read the installation guidance</a>.</p>
+        </div>
+        <div class="dev" id="other-platforms">
+          <h3>Run from source</h3>
+          <p>The local browser-based version is available for macOS, Linux and Windows. Requires Python 3.12 and Node.js 22 or 24.</p>
+          <pre><code>git clone https://github.com/cozats/duplicate-finder.git
+cd duplicate-finder
+PYTHON=python3.12 ./start.sh</code></pre>
+          <a class="text-link" href="https://github.com/cozats/duplicate-finder#develop-on-macos-linux-or-windows">Development setup and Windows instructions ↗</a>
+        </div>
+      </section>
+    </div>
+  </main>
 
+  <footer>
+    <div class="wrap footer-row">
+      <span>Duplicate Finder 2.0 · MIT License</span>
+      <a href="https://github.com/cozats/duplicate-finder">Source code and documentation ↗</a>
+    </div>
+  </footer>
 </body>
 </html>

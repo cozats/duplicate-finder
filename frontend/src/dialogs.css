@@ -1,0 +1,64 @@
+dialog {
+  width: min(94vw, 494px); max-width: none; max-height: 92dvh;
+  background: var(--page); color: var(--ink); padding: 26px; border: 1px solid var(--edge);
+  border-radius: 15px; box-shadow: 0 12px 64px #07091430;
+  font-size: .9rem; line-height: 1.55; overflow-wrap: anywhere;
+}
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { background: #080b1770; overflow: hidden; overscroll-behavior: contain; }
+.dialog-heading, .dialog-actions, .shortcuts > div, .destinations li { display: flex; align-items: center; gap: 12px; }
+.dialog-heading { justify-content: space-between; margin-bottom: 20px; }
+.dialog-heading h1 { font-size: 1.375rem; }
+.dialog-heading .icon-btn { margin: -4px; }
+dialog > p { margin: 12px 0; color: var(--secondary); }
+dialog p strong { color: var(--ink); }
+dialog label { font-weight: 580; }
+dialog .hint { margin: 4px 0 12px; font-size: .8125rem; }
+dialog textarea {
+  display: block; width: 100%; padding: 12px; min-height: 100px;
+  resize: vertical; font: .85rem/1.65 var(--mono); background: var(--rail); color: var(--ink);
+  border: 1px solid var(--input); border-radius: var(--radius);
+}
+dialog textarea::placeholder { color: var(--muted); opacity: 1; }
+.dialog-actions { justify-content: flex-end; gap: 10px; margin-top: 24px; flex-wrap: wrap; }
+.shortcuts > div { justify-content: space-between; border-top: 1px solid var(--line); padding: 11px 0; }
+.shortcuts > div:last-child { padding-bottom: 0; }
+.shortcuts dd { display: flex; align-items: center; gap: 5px; }
+kbd { font: .8rem/1.5 var(--font); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--edge); background: var(--rail); box-shadow: var(--shadow); }
+.destinations { margin-block: 18px; max-height: 28vh; overflow: auto; }
+.destinations li { padding: 12px; border-radius: 7px; background: var(--rail); font-size: .8125rem; }
+.destinations li + li { margin-top: 6px; }
+.destinations li svg { color: var(--accent); }
+.destinations li > span:first-of-type { flex: 1; }
+.destinations li > span:last-of-type { color: var(--muted); }
+.lightbox[open] {
+  width: 96vw; height: 94dvh; max-height: none; padding: 0;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr);
+}
+.lightbox::backdrop { background: #050608c9; }
+.lightbox .dialog-heading { margin: 0; padding: 16px 22px; }
+.lightbox h1 { font-size: 1.125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.full-stage {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr);
+  align-items: center; gap: 14px; padding: 0 14px; min-height: 0; background: var(--canvas);
+}
+.full-stage .icon-btn { background: var(--page); width: 40px; min-height: 40px; border-radius: 50%; }
+.full-stage .icon-btn svg { width: 22px; height: 22px; }
+.viewport { display: grid; width: 100%; height: 100%; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.viewport img, .viewport video { height: 100%; width: 100%; object-fit: contain; }
+.viewport.zoom { display: flex; overflow: auto; }
+.viewport.zoom img { width: auto; max-width: none; height: auto; margin: auto; flex: none; align-self: flex-start; }
+.full-info { display: flex; align-items: center; gap: 14px; padding: 16px 22px; }
+.full-info .btn[aria-pressed="true"] { color: var(--accent); background: var(--keeper); }
+.full-info .file-details span { overflow-wrap: anywhere; white-space: normal; max-height: 15vh; overflow: auto; }
+@media (max-width: 680px) {
+  dialog { padding: 20px; }
+  .dialog-heading h1 { font-size: 1.2rem; }
+  .lightbox[open] { width: 100vw; height: 100dvh; border: none; border-radius: 0; }
+  .lightbox .dialog-heading, .full-info { padding: 12px 16px; }
+  .full-stage { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) auto; gap: 10px 24px; padding: 0 0 12px; }
+  .full-stage .icon-btn:first-child { justify-self: end; }
+  .viewport { grid-row: 1; grid-column: 1 / -1; }
+  .full-info { flex-wrap: wrap; gap: 12px; }
+  .full-info .file-details { flex: 1 1 100%; }
+}

@@ -1,71 +1,88 @@
-import React, { useState, useEffect, useRef } from "react";
-import { getScanStatus, stopScan } from "../api";
+import React, { useEffect, useRef, useState } from "react";
+import { ScanLine, Square, RotateCcw } from "lucide-react";
+import { scanStatus, scanResults, stopScan } from "../api";
+import { count } from "../model";
 
-export default function ScanProgress({ scanId, onComplete, onStop }) {
-  const [scanned, setScanned] = useState(0);
-  const [total, setTotal] = useState(0);
-  const [status, setStatus] = useState("scanning");
-  const [error, setError] = useState(null);
+export default function ScanProgress({ id, onComplete, onStop }) {
+  const [progress, setProgress] = useState({ phase: "collecting", scanned: 0, total: 0 });
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [stopping, setStopping] = useState(false);
-  const intervalRef = useRef(null);
+  const stoppingRef = useRef(false);
 
   useEffect(() => {
-    intervalRef.current = setInterval(async () => {
-      const { data, error: err } = await getScanStatus(scanId);
-      if (err) {
-        setError(err);
-        clearInterval(intervalRef.current);
-        return;
-      }
-      if (data) {
-        setScanned(data.progress.scanned);
-        setTotal(data.progress.total);
-        setStatus(data.status);
-
-        if (data.status === "complete") {
-          clearInterval(intervalRef.current);
-          onComplete(scanId);
-        }
-        if (data.status === "stopped") {
-          clearInterval(intervalRef.current);
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer;
+    async function poll() {
+      try {
+        const status = await scanStatus(id, signal);
+        if (signal.aborted) return;
+        setProgress(status);
+        if (status.status === "complete") {
+          if (stoppingRef.current) return onStop();
+          const result = await scanResults(id, signal);
+          if (!signal.aborted) stoppingRef.current ? onStop() : onComplete(result);
+        } else if (status.status === "stopped") {
           onStop();
+        } else if (status.status === "scanning") {
+          timer = setTimeout(poll, 350);
+        } else {
+          setError(status.error || "Scan unavailable. Start a new scan.");
         }
-        if (data.status === "error") {
-          clearInterval(intervalRef.current);
-          setError(data.error || "Scan failed");
-        }
+      } catch (reason) {
+        if (!signal.aborted) setError(reason.message);
       }
-    }, 1500);
+    }
+    poll();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [id, onComplete, onStop, attempt]);
 
-    return () => clearInterval(intervalRef.current);
-  }, [scanId, onComplete, onStop]);
-
-  async function handleStop() {
+  async function cancel() {
+    stoppingRef.current = true;
     setStopping(true);
-    await stopScan(scanId);
+    try {
+      await stopScan(id);
+      if (error) onStop();
+    } catch (reason) {
+      stoppingRef.current = false;
+      setStopping(false);
+      setError(reason.message);
+    }
   }
 
-  const pct = total > 0 ? Math.round((scanned / total) * 100) : 0;
-
+  const { phase, total, scanned } = progress;
+  const collecting = phase === "collecting";
+  const pct = Math.floor(scanned * 100 / Math.max(1, total));
   return (
-    <div className="scan-progress">
-      <div className="progress-label">
-        Scanning... <strong>{scanned.toLocaleString()}</strong> / {total.toLocaleString()} files
-      </div>
-      <div className="progress-track">
-        <div className="progress-fill" style={{ width: `${pct}%` }} />
-      </div>
-      <div className="progress-status">
-        {status === "scanning" && !stopping && `${pct}% — hashing files`}
-        {status === "scanning" && stopping && "Stopping..."}
-        {status === "complete" && "Complete — loading results"}
-      </div>
-      {error && <div className="progress-error">{error}</div>}
-      {status === "scanning" && (
-        <button className="btn-secondary stop-btn" onClick={handleStop} disabled={stopping}>
-          Stop scan
-        </button>
-      )}
-    </div>
+    <main className="center-area">
+      <section className="state-view">
+        <ScanLine className="state-icon" />
+        <h1 id="content" tabIndex="-1">{error ? "Scan interrupted" : stopping ? "Stopping scan" :
+          collecting ? "Finding files" : "Checking for duplicates"}</h1>
+        {error ? (
+          <>
+            <p className="error" role="alert">{error}</p>
+            <div className="actions">
+              {progress.status !== "error" && (
+                <button className="btn" onClick={() => { setError(""); setAttempt(n => n + 1); }}><RotateCcw />Retry</button>
+              )}
+              <button className="btn primary" onClick={progress.status === "scanning" ? cancel : onStop}>Back to folders</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p>{collecting ? "Looking for photos and videos in your folders."
+              : "Comparing file contents with SHA-256. Nothing is being moved."}</p>
+            <progress aria-label="Files checked" max={Math.max(total, 1)} value={collecting ? undefined : scanned} />
+            <div className="scan-counts">
+              <span>{collecting ? count(total, "file") + " found" : scanned.toLocaleString() + " of " + count(total, "file")}</span>
+              {!collecting && <strong>{pct}%</strong>}
+            </div>
+            <button className="btn" onClick={cancel} disabled={stopping}><Square />{stopping ? "Stopping…" : "Stop scan"}</button>
+          </>
+        )}
+      </section>
+    </main>
   );
 }

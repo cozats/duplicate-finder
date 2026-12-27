@@ -1,176 +1,184 @@
-import io
+"""Same-origin API for the Vite proxy and the bundled private web view."""
+
 import os
-import platform
 import subprocess
-import uuid
+import sys
+import threading
 from pathlib import Path
-from urllib.parse import unquote
+from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
-from PIL import Image
-from pydantic import BaseModel
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
 
-from scanner import ScanJob, IMAGE_EXTENSIONS, VIDEO_EXTENSIONS
-from consolidator import consolidate
+from consolidator import consolidate, plan
+from filesystem import scan_roots
+from media import media_response
+from scanner import ScanJob
 
-app = FastAPI()
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+lock = threading.Condition()
 scans: dict[str, ScanJob] = {}
 
 
+def prepare_shutdown():
+    # Keep the application alive until a confirmed move has finished. Once
+    # closing starts, no new scan or consolidation may pass the same lock.
+    with lock:
+        app.state.closing = True
+        for job in scans.values():
+            job.stop()
+        lock.wait_for(lambda: all(s.status != "moving" for s in scans.values()))
+
+
+def require_idle():
+    if getattr(app.state, "closing", False):
+        raise HTTPException(503, "Duplicate Finder is closing.")
+    if any(s.status in {"scanning", "moving"} for s in scans.values()):
+        raise HTTPException(409, "Another scan or move is in progress.")
+
+
 class ScanRequest(BaseModel):
-    paths: list[str]
+    model_config = ConfigDict(extra="forbid")
+    paths: list[str] = Field(min_length=1, max_length=256)
 
 
 class ConsolidateRequest(BaseModel):
-    keep: list[str]
-    trash: list[str]
+    model_config = ConfigDict(extra="forbid")
+    keepers: list[str] = Field(min_length=1)
 
 
-class RevealRequest(BaseModel):
-    path: str
+@app.middleware("http")
+async def local_only(request: Request, call_next):
+    host = request.headers.get("host", "")
+    origin = request.headers.get("origin")
+    site = request.headers.get("sec-fetch-site", "none")
+    local = ("127.0.0.1", "localhost", "::1")
+    desktop_host = getattr(app.state, "desktop_host", None)
+    if (not request.client or request.client.host not in local
+            or request.url.hostname not in local
+            or (desktop_host and host != desktop_host)
+            or (origin and origin != f"http://{host}")
+            or site not in ("same-origin", "none")
+            or (request.method == "POST" and request.headers.get("x-duplicate-finder") != "1")):
+        return JSONResponse({"detail": "Local app requests only."}, status_code=403)
+    response = await call_next(request)
+    response.headers.update({
+        "Content-Security-Policy": "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
+                                   "form-action 'none'; object-src 'none'; img-src 'self' data:",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Cache-Control": "no-store",
+    })
+    return response
 
 
-@app.post("/scan")
-def start_scan(req: ScanRequest):
-    scan_id = str(uuid.uuid4())
-    job = ScanJob(scan_id, req.paths)
-    scans[scan_id] = job
-    job.start()
-    return {"scan_id": scan_id}
+def desktop_app(static: Path, token: str, host: str):
+    # The token is only handed to our own web view. No credentials in cookies,
+    # browser history, access logs, command-line arguments or shared state files.
+    app.state.desktop_host = host
+    app.mount("/", StaticFiles(directory=static, html=True))
+    private = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    private.mount(f"/{token}", app)
+    return private
 
 
-@app.get("/scan/{scan_id}/status")
-def scan_status(scan_id: str):
+def job_for(scan_id: str, *, complete: bool = False) -> ScanJob:
     job = scans.get(scan_id)
     if not job:
-        raise HTTPException(404, "Scan not found")
+        raise HTTPException(404, "Scan expired. Start a new scan.")
+    if complete and job.status != "complete":
+        raise HTTPException(409, "That scan is no longer ready for review. Scan again.")
+    return job
+
+
+def member(job: ScanJob, file_id: str):
+    item = job.files.get(file_id)
+    if item is None:
+        raise HTTPException(404, "File is not part of this scan.")
+    return item
+
+
+@app.post("/api/scans")
+def start_scan(req: ScanRequest):
+    try:
+        roots = scan_roots(req.paths)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    with lock:
+        require_idle()
+        while len(scans) >= 4:
+            scans.pop(next(iter(scans)))
+        job = ScanJob(roots)
+        scans[job.id] = job
+        job.start()
+    return {"scan_id": job.id}
+
+
+@app.get("/api/scans/{scan_id}/status")
+def scan_status(scan_id: str):
+    job = job_for(scan_id)
     return {
-        "status": job.status,
-        "progress": {"scanned": job.scanned, "total": job.total},
-        "error": job.error,
+        "status": job.status, "phase": job.phase, "error": job.error,
+        "scanned": job.scanned, "total": job.total, "unreadable": job.unreadable,
     }
 
 
-@app.post("/scan/{scan_id}/stop")
+@app.post("/api/scans/{scan_id}/stop")
 def stop_scan(scan_id: str):
-    job = scans.get(scan_id)
-    if not job:
-        raise HTTPException(404, "Scan not found")
-    job.stop()
+    job = job_for(scan_id)
+    if job.status == "scanning":
+        job.stop()
     return {"ok": True}
 
 
-@app.get("/scan/{scan_id}/results")
+@app.get("/api/scans/{scan_id}/results")
 def scan_results(scan_id: str):
-    job = scans.get(scan_id)
-    if not job:
-        raise HTTPException(404, "Scan not found")
-    if job.status != "complete":
-        raise HTTPException(400, "Scan not complete")
-    return {"groups": job.results}
+    job = job_for(scan_id, complete=True)
+    return {"groups": [[f.public() for f in g] for g in job.results],
+            "scanned": job.scanned, "unreadable": job.unreadable}
 
 
-@app.post("/consolidate")
-def do_consolidate(req: ConsolidateRequest):
-    all_paths = req.keep + req.trash
-    if not all_paths:
-        raise HTTPException(400, "No files provided")
-
-    base_path = str(Path(all_paths[0]).parent)
-    if len(all_paths) > 1:
-        common = os.path.commonpath(all_paths)
-        if os.path.isdir(common):
-            base_path = common
-        else:
-            base_path = str(Path(common).parent)
-
-    result = consolidate(req.keep, req.trash, base_path)
-    return result
-
-
-@app.get("/thumbnail/{scan_id}")
-def get_thumbnail(scan_id: str, path: str = Query(...), full: bool = Query(False)):
-    job = scans.get(scan_id)
-    if not job:
-        raise HTTPException(404, "Scan not found")
-
-    filepath = unquote(path)
-    if not os.path.isfile(filepath):
-        raise HTTPException(404, "File not found")
-
-    ext = Path(filepath).suffix.lower()
-
+@app.post("/api/scans/{scan_id}/consolidate")
+def do_consolidate(scan_id: str, req: ConsolidateRequest):
+    with lock:
+        job = job_for(scan_id, complete=True)
+        require_idle()
+        try:
+            moves = plan(job, req.keepers)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        job.status = "moving"
     try:
-        if ext in IMAGE_EXTENSIONS:
-            return _image_thumbnail(filepath, full=full)
-        elif ext in VIDEO_EXTENSIONS:
-            return _video_thumbnail(filepath)
-        else:
-            raise HTTPException(404, "Unsupported file type")
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(404, "Thumbnail generation failed")
+        return consolidate(moves)
+    finally:
+        # Even a partial failure invalidates every action against the old scan.
+        with lock:
+            job.status = "finished"
+            lock.notify_all()
 
 
-def _image_thumbnail(filepath: str, full: bool = False) -> Response:
-    img = Image.open(filepath)
-    img = img.convert("RGB")
-    if not full:
-        img.thumbnail((200, 200), Image.LANCZOS)
-    buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=90 if full else 80)
-    buf.seek(0)
-    return Response(content=buf.getvalue(), media_type="image/jpeg")
+@app.get("/api/scans/{scan_id}/media/{file_id}/{variant}")
+def media(request: Request, scan_id: str, file_id: str, variant: Literal["thumb", "preview", "full"]):
+    item = member(job_for(scan_id, complete=True), file_id)
+    return media_response(item, variant, request.headers.get("range"))
 
 
-def _video_thumbnail(filepath: str) -> Response:
+@app.post("/api/scans/{scan_id}/reveal/{file_id}")
+def reveal_file(scan_id: str, file_id: str):
+    item = member(job_for(scan_id, complete=True), file_id)
     try:
-        result = subprocess.run(
-            [
-                "ffmpeg",
-                "-ss", "1",
-                "-i", filepath,
-                "-frames:v", "1",
-                "-vf", "scale=200:200:force_original_aspect_ratio=decrease",
-                "-f", "image2",
-                "-vcodec", "mjpeg",
-                "-q:v", "5",
-                "pipe:1",
-            ],
-            capture_output=True,
-            timeout=10,
-        )
-        if result.returncode != 0 or not result.stdout:
-            raise HTTPException(404, "ffmpeg failed")
-        return Response(content=result.stdout, media_type="image/jpeg")
-    except FileNotFoundError:
-        raise HTTPException(404, "ffmpeg not installed")
-    except subprocess.TimeoutExpired:
-        raise HTTPException(404, "ffmpeg timed out")
-
-
-@app.post("/reveal")
-def reveal_file(req: RevealRequest):
-    try:
-        system = platform.system()
-        if system == "Darwin":
-            subprocess.run(["open", "-R", req.path], check=True, timeout=5)
-        elif system == "Windows":
-            subprocess.run(["explorer", "/select,", req.path], check=True, timeout=5)
-        else:
-            folder = str(Path(req.path).parent)
-            subprocess.run(["xdg-open", folder], check=True, timeout=5)
-        return {"ok": True}
-    except Exception as e:
-        return {"ok": False, "error": str(e)}
+        with item.open():
+            if sys.platform == "darwin":
+                command = ["/usr/bin/open", "-R", str(item.path)]
+            elif os.name == "nt":
+                command = ["explorer", "/select,", str(item.path)]
+            else:
+                command = ["xdg-open", str(item.path.parent)]
+            subprocess.run(command, timeout=8, check=True)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise HTTPException(409, "Cannot reveal this file. Check its location or scan again.") from exc
+    return {"ok": True}

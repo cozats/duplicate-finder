@@ -1,52 +1,33 @@
-const BASE = "http://localhost:8000";
+// Relative URLs keep even media requests inside the private desktop session.
+const endpoint = (id = "") => "./api/scans" + (id ? "/" + id : "");
+export const native = window.webkit?.messageHandlers?.finder;
 
-async function request(method, path, body) {
-  try {
-    const opts = {
-      method,
-      headers: { "Content-Type": "application/json" },
-    };
-    if (body) opts.body = JSON.stringify(body);
-    const res = await fetch(`${BASE}${path}`, opts);
-    if (!res.ok) {
-      const text = await res.text();
-      return { data: null, error: text || `HTTP ${res.status}` };
-    }
-    const data = await res.json();
-    return { data, error: null };
-  } catch (e) {
-    return { data: null, error: e.message };
+async function request(url, body, signal) {
+  const options = { signal, headers: { "X-Duplicate-Finder": "1" } };
+  if (body !== undefined) {
+    options.method = "POST";
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(body);
   }
+  let response;
+  try {
+    response = await fetch(url, options);
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
+    throw new Error("Cannot reach the local app. Reopen Duplicate Finder and try again.");
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) {
+    throw new Error(typeof data?.detail === "string" ? data.detail
+      : "The local app couldn’t complete the request. Check your folders and try again.");
+  }
+  return data;
 }
 
-export function startScan(paths) {
-  return request("POST", "/scan", { paths });
-}
-
-export function getScanStatus(scanId) {
-  return request("GET", `/scan/${scanId}/status`);
-}
-
-export function stopScan(scanId) {
-  return request("POST", `/scan/${scanId}/stop`);
-}
-
-export function getScanResults(scanId) {
-  return request("GET", `/scan/${scanId}/results`);
-}
-
-export function consolidateFiles(keep, trash) {
-  return request("POST", "/consolidate", { keep, trash });
-}
-
-export function revealFile(path) {
-  return request("POST", "/reveal", { path });
-}
-
-export function thumbnailUrl(scanId, filePath) {
-  return `${BASE}/thumbnail/${scanId}?path=${encodeURIComponent(filePath)}`;
-}
-
-export function fullImageUrl(scanId, filePath) {
-  return `${BASE}/thumbnail/${scanId}?path=${encodeURIComponent(filePath)}&full=true`;
-}
+export const startScan = paths => request(endpoint(), { paths });
+export const scanStatus = (id, signal) => request(endpoint(id) + "/status", undefined, signal);
+export const stopScan = id => request(endpoint(id) + "/stop", {});
+export const scanResults = (id, signal) => request(endpoint(id) + "/results", undefined, signal);
+export const consolidateFiles = (id, keepers) => request(endpoint(id) + "/consolidate", { keepers });
+export const revealFile = (id, fileId) => request(endpoint(id) + "/reveal/" + fileId, {});
+export const mediaUrl = (id, file, variant) => endpoint(id) + "/media/" + file.id + "/" + variant;
